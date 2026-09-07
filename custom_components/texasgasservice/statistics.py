@@ -9,6 +9,8 @@ unit — makes it selectable as an Energy dashboard gas source.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 
 from homeassistant.components.recorder import get_instance
@@ -26,6 +28,22 @@ _LOGGER = logging.getLogger(__name__)
 # through as-is: the statistic is still recorded and viewable, it just won't
 # be offered as an Energy dashboard gas source (which requires a known unit).
 _UNIT_ALIASES = {"100 Cubic Feet": "CCF"}
+
+
+def compute_usage_signature(usage: dict) -> str | None:
+    """Hash of just the fields that feed the statistics series below, so a
+    caller can skip the clear+rewrite on polls where nothing relevant to the
+    stats actually changed (billing cycles post monthly, not every 15 min)."""
+    details = usage.get("usageDetails") if isinstance(usage, dict) else None
+    if not isinstance(details, list):
+        return None
+    relevant = [
+        (d.get("chargeDate"), d.get("daysOfService"), d.get("billedUsage"), d.get("billedCharge"))
+        for d in details
+        if isinstance(d, dict)
+    ]
+    payload = json.dumps([usage.get("unitOfMeasure"), relevant], sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def async_backfill_usage_statistics(hass: HomeAssistant, entry_id: str, usage: dict) -> None:

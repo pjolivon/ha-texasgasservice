@@ -34,6 +34,14 @@ UPDATE_INTERVAL_MINUTES = 15
 
 DEFAULT_MONTHS_OF_HISTORY = 13
 
+# Retry transient failures (timeouts, connection errors, 429/5xx) a couple of
+# times with linear backoff before giving up and letting the coordinator's
+# own UpdateFailed/next-poll cycle take over. Auth failures (401/403) and
+# other 4xx client errors are never retried here.
+RETRY_MAX_ATTEMPTS = 3
+RETRY_BACKOFF_BASE_SECONDS = 1.0
+RETRYABLE_HTTP_STATUSES = {429, 500, 502, 503, 504}
+
 # The portal's own HTTP interceptor (w5.createRequestObject in the JS)
 # merges these into the JSON body of *every* POST request app-wide:
 #   {auditInfo: {..., ldcProvider}, company: ldcProvider, culture, ldcProvider, ...body}

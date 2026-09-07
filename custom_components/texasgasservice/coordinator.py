@@ -1,6 +1,7 @@
 """Data update coordinator for Texas Gas Service."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import timedelta
 
@@ -12,7 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import TexasGasServiceAuthError, TexasGasServiceClient, TexasGasServiceError
 from .const import DEFAULT_MONTHS_OF_HISTORY, DOMAIN, UPDATE_INTERVAL_MINUTES
-from .statistics import async_backfill_usage_statistics
+from .statistics import async_backfill_usage_statistics, compute_usage_signature
 from .util import parse_date_value
 
 _LOGGER = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ STORAGE_VERSION = 1
 _SERVICE_ID_KEYS = ("id", "serviceId", "service_id")
 
 
-def _extract_service_id(account_summary: dict):
+def _extract_service_id(account_summary: dict, *, warn_if_missing: bool = True):
     if not isinstance(account_summary, dict):
         return None
     services = account_summary.get("services")
@@ -34,10 +35,11 @@ def _extract_service_id(account_summary: dict):
     for key in _SERVICE_ID_KEYS:
         if key in first:
             return first[key]
-    _LOGGER.warning(
-        "TexasGasService: could not find a service id field. Service object keys: %s",
-        list(first.keys()),
-    )
+    if warn_if_missing:
+        _LOGGER.warning(
+            "TexasGasService: could not find a service id field. Service object keys: %s",
+            list(first.keys()),
+        )
     return None
 
 
@@ -80,6 +82,8 @@ class TexasGasServiceCoordinator(DataUpdateCoordinator):
         self._entry_id = entry_id
         self._store = Store(hass, STORAGE_VERSION, f"{DOMAIN}_{entry_id}")
         self._service_id = None
+        self._service_id_warning_logged = False
+        self._usage_hash = None
 
     async def async_load(self) -> None:
         stored = await self._store.async_load()
@@ -89,11 +93,14 @@ class TexasGasServiceCoordinator(DataUpdateCoordinator):
         if stored_token:
             self.client.token = stored_token
         self._service_id = stored.get("service_id")
+        self._usage_hash = stored.get("usage_hash")
 
     async def _async_save(self) -> None:
-        await self._store.async_save({"token": self.client.token, "service_id": self._service_id})
+        await self._store.async_save(
+            {"token": self.client.token, "service_id": self._service_id, "usage_hash": self._usage_hash}
+        )
 
-    async def _async_update_data(self) -> dict:
+    async def _async_fetch_summary(self) -> dict:
         try:
             summary = await self.client.async_get_account_summary(self._billing_account_number)
         except TexasGasServiceAuthError as err:
@@ -105,32 +112,63 @@ class TexasGasServiceCoordinator(DataUpdateCoordinator):
             raise UpdateFailed(
                 "Texas Gas Service returned no account data — verify the billing account number is correct"
             )
+        return summary
 
+    async def _async_fetch_usage(self) -> dict | None:
+        try:
+            return await self.client.async_get_usage_history(
+                self._billing_account_number, self._service_id, DEFAULT_MONTHS_OF_HISTORY
+            )
+        except TexasGasServiceAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except TexasGasServiceError as err:
+            _LOGGER.debug("TexasGasService: usage history fetch failed (non-fatal): %s", err)
+            return None
+
+    async def _async_update_data(self) -> dict:
         if self._service_id is None:
-            self._service_id = _extract_service_id(summary)
+            # First run (or the service id was never found): usage history
+            # needs the service id, which only comes from the summary, so
+            # these have to happen in sequence.
+            summary = await self._async_fetch_summary()
+            self._service_id = _extract_service_id(summary, warn_if_missing=not self._service_id_warning_logged)
+            if self._service_id is None:
+                self._service_id_warning_logged = True
 
-        # Persist right away: the sliding-session mechanism may have already
-        # refreshed the token on the call above, and that refresh would be
-        # lost if the usage-history call below raises an auth failure before
-        # the end-of-cycle save runs.
-        await self._async_save()
+            # Persist right away: the sliding-session mechanism may have already
+            # refreshed the token on the call above, and that refresh would be
+            # lost if the usage-history call below raises an auth failure before
+            # the end-of-cycle save runs.
+            await self._async_save()
 
-        usage = None
-        if self._service_id is not None:
-            try:
-                usage = await self.client.async_get_usage_history(
-                    self._billing_account_number, self._service_id, DEFAULT_MONTHS_OF_HISTORY
-                )
-            except TexasGasServiceAuthError as err:
-                raise ConfigEntryAuthFailed(str(err)) from err
-            except TexasGasServiceError as err:
-                _LOGGER.debug("TexasGasService: usage history fetch failed (non-fatal): %s", err)
+            usage = await self._async_fetch_usage() if self._service_id is not None else None
+        else:
+            # Steady state: the service id is already known, so usage history
+            # doesn't depend on this poll's summary response — fetch both
+            # concurrently instead of waiting on them one after another.
+            summary_result, usage_result = await asyncio.gather(
+                self._async_fetch_summary(), self._async_fetch_usage(), return_exceptions=True
+            )
 
-        # Persist again in case the usage-history call itself refreshed the token.
-        await self._async_save()
+            # Persist immediately: either call may have refreshed the sliding-
+            # session token even though we haven't checked for errors yet.
+            await self._async_save()
+
+            if isinstance(summary_result, BaseException):
+                raise summary_result
+            if isinstance(usage_result, BaseException):
+                raise usage_result
+            summary, usage = summary_result, usage_result
 
         if isinstance(usage, dict):
-            async_backfill_usage_statistics(self.hass, self._entry_id, usage)
+            usage_hash = compute_usage_signature(usage)
+            if usage_hash != self._usage_hash:
+                async_backfill_usage_statistics(self.hass, self._entry_id, usage)
+                self._usage_hash = usage_hash
+
+        # Persist again in case the usage-history call itself refreshed the
+        # token, or the usage hash above changed.
+        await self._async_save()
 
         latest = _latest_usage_detail(usage) if isinstance(usage, dict) else None
         current_bill = _extract_current_bill(summary)
