@@ -1,0 +1,11 @@
+{
+  "domain": "texasgasservice",
+  "name": "Texas Gas Service",
+  "version": "0.1.0",
+  "documentation": "https://github.com/pjolivon/ha-texasgasservice",
+  "issue_tracker": "https://github.com/pjolivon/ha-texasgasservice/issues",
+  "requirements": [],
+  "codeowners": ["@pjolivon"],
+  "iot_class": "cloud_polling",
+  "config_flow": true
+}

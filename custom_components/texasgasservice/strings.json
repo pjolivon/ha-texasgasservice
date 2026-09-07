@@ -1,0 +1,33 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Texas Gas Service",
+        "description": "This portal blocks scripted logins with reCAPTCHA, so setup needs a session token captured from a real browser login at **[texasgasservice.com/login](https://www.texasgasservice.com/login)**. Once set up, the integration polls every 15 minutes to keep the session alive on its own — if it ever lapses, you'll be asked to repeat these steps to reconnect.",
+        "data": {
+          "billing_account_number": "Billing Account Number",
+          "token": "Session Token (ogtoken cookie value)"
+        },
+        "data_description": {
+          "billing_account_number": "As printed on your bill, e.g. 912345678-1234567. Dashes/spaces are fine."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnect Texas Gas Service",
+        "description": "The session token has expired or was rejected. Log in again at **[texasgasservice.com/login](https://www.texasgasservice.com/login)** and capture a fresh token using the steps below.",
+        "data": {
+          "token": "Session Token (ogtoken cookie value)"
+        }
+      }
+    },
+    "error": {
+      "auth": "Session token was rejected: {error}",
+      "cannot_connect": "Could not reach the Texas Gas Service portal: {error}",
+      "unknown": "Unexpected error: {error}"
+    },
+    "abort": {
+      "already_configured": "This billing account is already configured.",
+      "reauth_successful": "Re-authentication was successful."
+    }
+  }
+}
