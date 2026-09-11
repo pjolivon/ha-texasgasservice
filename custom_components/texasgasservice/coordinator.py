@@ -80,6 +80,7 @@ class TexasGasServiceCoordinator(DataUpdateCoordinator):
         self.client = TexasGasServiceClient(async_get_clientsession(hass), token)
         self._billing_account_number = billing_account_number
         self._entry_id = entry_id
+        self._config_token = token
         self._store = Store(hass, STORAGE_VERSION, f"{DOMAIN}_{entry_id}")
         self._service_id = None
         self._service_id_warning_logged = False
@@ -89,15 +90,25 @@ class TexasGasServiceCoordinator(DataUpdateCoordinator):
         stored = await self._store.async_load()
         if not stored:
             return
+        # Only trust the stored (sliding-session-refreshed) token if it was
+        # saved under the same config-entry token we were just constructed
+        # with. If the config entry's token has since changed (e.g. a reauth
+        # with a freshly captured token), that new token must win — otherwise
+        # this would silently resurrect the expired token reauth just replaced.
         stored_token = stored.get("token")
-        if stored_token:
+        if stored_token and stored.get("config_token") == self._config_token:
             self.client.token = stored_token
         self._service_id = stored.get("service_id")
         self._usage_hash = stored.get("usage_hash")
 
     async def _async_save(self) -> None:
         await self._store.async_save(
-            {"token": self.client.token, "service_id": self._service_id, "usage_hash": self._usage_hash}
+            {
+                "token": self.client.token,
+                "config_token": self._config_token,
+                "service_id": self._service_id,
+                "usage_hash": self._usage_hash,
+            }
         )
 
     async def _async_fetch_summary(self) -> dict:
