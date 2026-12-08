@@ -16,7 +16,7 @@ from .api import (
     TexasGasServiceError,
     _normalize_account_number,
 )
-from .const import CONF_BILLING_ACCOUNT_NUMBER, CONF_TOKEN, DOMAIN
+from .const import CONF_BILLING_ACCOUNT_NUMBER, CONF_TOKEN, DOMAIN, PORTAL_ROOT_URL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,6 +32,11 @@ _TOKEN_STEPS = [
     "5. Find the cookie named \"ogtoken\" and copy its Value.",
     "6. Paste that value into Session Token above, then submit.",
 ]
+
+# Markdown link to the portal login page, passed to the config-flow step
+# descriptions as the {login_link} placeholder — hassfest rejects raw URLs
+# in translation strings.
+_LOGIN_LINK = f"[texasgasservice.com/login]({PORTAL_ROOT_URL}login)"
 
 _MAX_ERROR_DETAIL_LEN = 300
 
@@ -76,7 +81,8 @@ class TexasGasServiceConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         errors: dict[str, str] = {}
-        description_placeholders: dict[str, str] | None = None
+        # The step description references {login_link}; always supply it.
+        description_placeholders: dict[str, str] = {"login_link": _LOGIN_LINK}
 
         if user_input is not None:
             await self.async_set_unique_id(_normalize_account_number(user_input[CONF_BILLING_ACCOUNT_NUMBER]))
@@ -87,15 +93,15 @@ class TexasGasServiceConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except TexasGasServiceAuthError as err:
                 _LOGGER.warning("Texas Gas Service auth check failed during setup: %s", err)
                 errors["base"] = "auth"
-                description_placeholders = {"error": _error_detail(err)}
+                description_placeholders["error"] = _error_detail(err)
             except TexasGasServiceError as err:
                 _LOGGER.warning("Texas Gas Service connection check failed during setup: %s", err)
                 errors["base"] = "cannot_connect"
-                description_placeholders = {"error": _error_detail(err)}
+                description_placeholders["error"] = _error_detail(err)
             except Exception as err:  # noqa: BLE001
                 _LOGGER.exception("Unexpected error validating Texas Gas Service token")
                 errors["base"] = "unknown"
-                description_placeholders = {"error": _error_detail(err)}
+                description_placeholders["error"] = _error_detail(err)
             else:
                 return self.async_create_entry(
                     title=f"Texas Gas Service ({user_input[CONF_BILLING_ACCOUNT_NUMBER]})",
@@ -117,7 +123,8 @@ class TexasGasServiceConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None):
         errors: dict[str, str] = {}
-        description_placeholders: dict[str, str] | None = None
+        # The step description references {login_link}; always supply it.
+        description_placeholders: dict[str, str] = {"login_link": _LOGIN_LINK}
         reauth_entry = self._get_reauth_entry()
 
         if user_input is not None:
@@ -128,15 +135,15 @@ class TexasGasServiceConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except TexasGasServiceAuthError as err:
                 _LOGGER.warning("Texas Gas Service auth check failed during reauth: %s", err)
                 errors["base"] = "auth"
-                description_placeholders = {"error": _error_detail(err)}
+                description_placeholders["error"] = _error_detail(err)
             except TexasGasServiceError as err:
                 _LOGGER.warning("Texas Gas Service connection check failed during reauth: %s", err)
                 errors["base"] = "cannot_connect"
-                description_placeholders = {"error": _error_detail(err)}
+                description_placeholders["error"] = _error_detail(err)
             except Exception as err:  # noqa: BLE001
                 _LOGGER.exception("Unexpected error validating Texas Gas Service token")
                 errors["base"] = "unknown"
-                description_placeholders = {"error": _error_detail(err)}
+                description_placeholders["error"] = _error_detail(err)
             else:
                 return self.async_update_reload_and_abort(
                     reauth_entry,

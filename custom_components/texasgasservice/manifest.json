@@ -5,6 +5,7 @@
   "documentation": "https://github.com/pjolivon/ha-texasgasservice",
   "issue_tracker": "https://github.com/pjolivon/ha-texasgasservice/issues",
   "requirements": [],
+  "after_dependencies": ["recorder"],
   "codeowners": ["@pjolivon"],
   "iot_class": "cloud_polling",
   "config_flow": true
