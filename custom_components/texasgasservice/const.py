@@ -25,12 +25,14 @@ PORTAL_ROOT_URL = "https://www.texasgasservice.com/"
 # (sliding session) instead of re-authenticating.
 TOKEN_HEADER = "Authorization-Token"
 
-# The portal's own client resets its session cookie to a 20-minute expiry
-# on every token refresh. Poll comfortably inside that window so a normal
-# HA update cadence alone keeps the session alive indefinitely — falling
-# outside it requires the user to manually capture a fresh token from a
-# real browser login (see config flow).
-UPDATE_INTERVAL_MINUTES = 15
+# Every API response carries a refreshed Authorization-Token, but each one
+# hard-expires ~40 minutes after issue (a 20-minute ExpireTime claim plus a
+# 20-minute grace period), so the sliding session only survives while polls
+# keep landing inside that window — a gap of 40+ minutes without a
+# successful poll (HA restarts, portal hiccups) forces a fresh token from a
+# real browser login (see config flow). Poll every 5 minutes so a normal
+# HA update cadence leaves several missed polls of margin.
+UPDATE_INTERVAL_MINUTES = 5
 
 DEFAULT_MONTHS_OF_HISTORY = 13
 

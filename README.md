@@ -22,7 +22,7 @@ The portal gates login behind Google reCAPTCHA Enterprise, so this
 integration cannot — and will not — automate the login form. Instead, you
 capture a session token (the `ogtoken` cookie) once from a real browser
 login, and paste it into the config flow. The integration then keeps that
-session alive on its own by polling every 15 minutes, adopting each
+session alive on its own by polling every 5 minutes, adopting each
 refreshed token the portal hands back (a "sliding session"). If the session
 ever lapses, Home Assistant will prompt you to repeat the steps below.
 
