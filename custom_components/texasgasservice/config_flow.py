@@ -51,14 +51,18 @@ def _steps_schema_dict() -> dict:
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_BILLING_ACCOUNT_NUMBER): str,
-        vol.Required(CONF_TOKEN): str,
+        vol.Required(CONF_TOKEN): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+        ),
         **_steps_schema_dict(),
     }
 )
 
 STEP_REAUTH_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_TOKEN): str,
+        vol.Required(CONF_TOKEN): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+        ),
         **_steps_schema_dict(),
     }
 )
