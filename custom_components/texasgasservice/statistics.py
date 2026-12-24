@@ -29,6 +29,13 @@ _LOGGER = logging.getLogger(__name__)
 # be offered as an Energy dashboard gas source (which requires a known unit).
 _UNIT_ALIASES = {"100 Cubic Feet": "CCF"}
 
+# Recorder statistics metadata must specify unit_class since HA 2026.11
+# (deprecated Oct 2025). It names the unit converter for the unit, or None
+# when there is no compatible converter. Gas usage is a volume when the
+# unit is a recognized volume unit; unknown units and the USD cost series
+# have no converter, so they get None.
+_VOLUME_UNITS = {"CCF", "ft\u00b3", "m\u00b3", "L", "mL", "gal", "fl. oz."}
+
 
 def compute_usage_signature(usage: dict) -> str | None:
     """Hash of just the fields that feed the statistics series below, so a
@@ -126,6 +133,7 @@ def async_backfill_usage_statistics(hass: HomeAssistant, entry_id: str, usage: d
                 source=DOMAIN,
                 statistic_id=usage_stat_id,
                 unit_of_measurement=unit,
+                unit_class="volume" if unit in _VOLUME_UNITS else None,
             ),
             usage_stats,
         )
@@ -139,6 +147,7 @@ def async_backfill_usage_statistics(hass: HomeAssistant, entry_id: str, usage: d
                 source=DOMAIN,
                 statistic_id=cost_stat_id,
                 unit_of_measurement="USD",
+                unit_class=None,
             ),
             cost_stats,
         )
